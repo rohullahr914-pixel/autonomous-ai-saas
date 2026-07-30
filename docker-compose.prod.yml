@@ -1,0 +1,24 @@
+services:
+  api:
+    environment:
+      ENVIRONMENT: production
+    restart: unless-stopped
+  agent:
+    environment:
+      ENVIRONMENT: production
+    restart: unless-stopped
+  worker:
+    environment:
+      ENVIRONMENT: production
+    restart: unless-stopped
+  scheduler:
+    environment:
+      ENVIRONMENT: production
+    restart: unless-stopped
+  nginx:
+    restart: unless-stopped
+  db:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+

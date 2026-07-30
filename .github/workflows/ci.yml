@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: ai_saas
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d ai_saas"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://app:app_password@localhost:5432/ai_saas
+      SYNC_DATABASE_URL: postgresql+psycopg://app:app_password@localhost:5432/ai_saas
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: ci-secret-key-with-enough-length-for-tests
+      DEFAULT_ADMIN_PASSWORD: ChangeMe123!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check .
+      - run: python -m compileall apps packages migrations scripts
+      - run: alembic upgrade head
+      - run: pytest
+      - run: bandit -r apps packages scripts
+      - run: docker build -t autonomous-ai-saas:ci .
+

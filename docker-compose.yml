@@ -1,0 +1,168 @@
+name: autonomous-ai-saas
+
+x-python-env: &python-env
+  APP_NAME: ${APP_NAME:-Autonomous AI SaaS}
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+  SECRET_KEY: ${SECRET_KEY:-dev-secret-change-before-production}
+  FERNET_KEY: ${FERNET_KEY:-}
+  JWT_ISSUER: ${JWT_ISSUER:-autonomous-ai-saas}
+  ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+  REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-14}
+  DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://app:app_password@db:5432/ai_saas}
+  SYNC_DATABASE_URL: ${SYNC_DATABASE_URL:-postgresql+psycopg://app:app_password@db:5432/ai_saas}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:8000}
+  RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-180}
+  VECTOR_DIMENSIONS: ${VECTOR_DIMENSIONS:-128}
+  LLM_PROVIDER: ${LLM_PROVIDER:-local}
+  LLM_API_BASE: ${LLM_API_BASE:-https://api.openai.com/v1}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-local-reasoner}
+  DEFAULT_ADMIN_EMAIL: ${DEFAULT_ADMIN_EMAIL:-admin@example.com}
+  DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-ChangeMe123!}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ai_saas
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d ai_saas"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment: *python-env
+    command: >
+      /bin/sh -c "alembic upgrade head &&
+      python scripts/create_admin.py &&
+      uvicorn apps.api.main:app --host 0.0.0.0 --port 8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  agent:
+    build: .
+    environment: *python-env
+    command: ["uvicorn", "apps.agent_service.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8001:8001"
+
+  worker:
+    build: .
+    environment: *python-env
+    command: ["python", "-m", "apps.worker.main"]
+    depends_on:
+      api:
+        condition: service_started
+
+  scheduler:
+    build: .
+    environment: *python-env
+    command: ["python", "-m", "apps.scheduler.main"]
+    depends_on:
+      api:
+        condition: service_started
+
+  nginx:
+    image: nginx:1.27-alpine
+    command: ["/bin/sh", "/etc/nginx/start.sh"]
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx/start.sh:/etc/nginx/start.sh:ro
+      - nginx_certs:/etc/nginx/certs
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      api:
+        condition: service_started
+
+  prometheus:
+    image: prom/prometheus:v2.53.1
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      api:
+        condition: service_started
+
+  loki:
+    image: grafana/loki:3.1.0
+    command: ["-config.file=/etc/loki/local-config.yml"]
+    volumes:
+      - ./docker/loki/local-config.yml:/etc/loki/local-config.yml:ro
+      - loki_data:/loki
+    ports:
+      - "3100:3100"
+
+  promtail:
+    image: grafana/promtail:3.1.0
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - ./docker/promtail/config.yml:/etc/promtail/config.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      loki:
+        condition: service_started
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  redis_data:
+  nginx_certs:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+

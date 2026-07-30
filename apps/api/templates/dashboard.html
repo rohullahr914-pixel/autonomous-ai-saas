@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ app_name }}</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <section id="auth-screen" class="auth-screen">
+      <form id="auth-form" class="auth-panel">
+        <div class="brand-row">
+          <span class="brand-mark">AI</span>
+          <div>
+            <h1>{{ app_name }}</h1>
+            <p>Operations Console</p>
+          </div>
+        </div>
+        <label>Email<input id="auth-email" type="email" autocomplete="email" required value="admin@example.com" /></label>
+        <label>Password<input id="auth-password" type="password" autocomplete="current-password" required value="ChangeMe123!" /></label>
+        <div class="auth-actions">
+          <button type="submit">Sign in</button>
+          <button type="button" id="register-button" class="secondary">Register</button>
+        </div>
+        <p id="auth-error" class="error-text"></p>
+      </form>
+    </section>
+
+    <main id="app-shell" class="app-shell hidden">
+      <aside class="sidebar">
+        <div class="brand-compact"><span class="brand-mark">AI</span><strong>{{ app_name }}</strong></div>
+        <nav>
+          <button data-view="overview" class="active">Overview</button>
+          <button data-view="agents">Agents</button>
+          <button data-view="workflows">Workflows</button>
+          <button data-view="analytics">Analytics</button>
+          <button data-view="users">Users</button>
+          <button data-view="settings">Settings</button>
+        </nav>
+      </aside>
+
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <h2 id="view-title">Overview</h2>
+            <span id="connection-state" class="pill">offline</span>
+          </div>
+          <div class="topbar-actions">
+            <span id="current-user"></span>
+            <button id="refresh-button" class="secondary">Refresh</button>
+            <button id="logout-button" class="danger">Sign out</button>
+          </div>
+        </header>
+
+        <section id="view-overview" class="view active">
+          <div class="metric-grid">
+            <article><span>Users</span><strong id="metric-users">0</strong></article>
+            <article><span>Agent Runs</span><strong id="metric-agent-runs">0</strong></article>
+            <article><span>Workflow Runs</span><strong id="metric-workflow-runs">0</strong></article>
+            <article><span>Queued Jobs</span><strong id="metric-queued-jobs">0</strong></article>
+          </div>
+          <div class="panel-grid">
+            <section class="panel">
+              <div class="panel-heading"><h3>Live Events</h3></div>
+              <div id="event-stream" class="event-stream"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-heading"><h3>Recent Audit</h3></div>
+              <div id="audit-list" class="list"></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="view-agents" class="view">
+          <div class="two-column">
+            <section class="panel">
+              <div class="panel-heading"><h3>New Agent Run</h3></div>
+              <textarea id="agent-prompt" rows="9">Analyze the current platform memory and propose the next implementation step.</textarea>
+              <div class="row-actions">
+                <label class="check"><input id="agent-async" type="checkbox" checked /> Background</label>
+                <button id="run-agent-button">Run Agents</button>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="panel-heading"><h3>Runs</h3></div>
+              <div id="agent-runs" class="list"></div>
+            </section>
+          </div>
+          <section class="panel">
+            <div class="panel-heading"><h3>Messages</h3></div>
+            <div id="agent-messages" class="message-list"></div>
+          </section>
+        </section>
+
+        <section id="view-workflows" class="view">
+          <div class="workflow-layout">
+            <aside class="toolbox">
+              <h3>Nodes</h3>
+              <button data-node-type="trigger.manual">Manual</button>
+              <button data-node-type="trigger.schedule">Schedule</button>
+              <button data-node-type="action.transform">Transform</button>
+              <button data-node-type="action.http">HTTP</button>
+              <button data-node-type="action.ai_task">AI</button>
+              <button data-node-type="action.memory_write">Memory Write</button>
+              <button data-node-type="action.memory_search">Memory Search</button>
+              <button data-node-type="action.notify">Notify</button>
+              <hr />
+              <input id="workflow-name" placeholder="Workflow name" value="Autonomous intake" />
+              <input id="workflow-cron" placeholder="Cron schedule" />
+              <button id="link-mode-button" class="secondary">Link Nodes</button>
+              <button id="save-workflow-button">Save</button>
+              <button id="execute-workflow-button" class="secondary">Execute</button>
+              <div id="workflow-list" class="mini-list"></div>
+            </aside>
+            <section class="builder-panel">
+              <svg id="edge-layer"></svg>
+              <div id="workflow-canvas" class="workflow-canvas"></div>
+            </section>
+            <aside class="properties">
+              <h3>Properties</h3>
+              <p id="selected-node-label" class="muted">No node selected</p>
+              <textarea id="node-config" rows="14">{}</textarea>
+              <button id="apply-node-config" class="secondary">Apply</button>
+            </aside>
+          </div>
+        </section>
+
+        <section id="view-analytics" class="view">
+          <div class="panel">
+            <div class="panel-heading"><h3>Usage Analytics</h3></div>
+            <div id="analytics-table" class="analytics-table"></div>
+          </div>
+        </section>
+
+        <section id="view-users" class="view">
+          <div class="panel">
+            <div class="panel-heading"><h3>User Management</h3></div>
+            <div id="users-list" class="list"></div>
+          </div>
+        </section>
+
+        <section id="view-settings" class="view">
+          <div class="two-column">
+            <section class="panel">
+              <div class="panel-heading"><h3>API Keys</h3></div>
+              <div class="inline-form">
+                <input id="api-key-name" placeholder="Key name" />
+                <button id="create-key-button">Create</button>
+              </div>
+              <pre id="new-api-key" class="secret-output"></pre>
+              <div id="api-key-list" class="list"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-heading"><h3>Secrets</h3></div>
+              <div class="inline-form stacked">
+                <input id="secret-name" placeholder="Name" />
+                <input id="secret-value" placeholder="Value" type="password" />
+                <button id="save-secret-button">Save Secret</button>
+              </div>
+              <div id="secret-list" class="list"></div>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <script>
+      window.APP_CONFIG = { apiPrefix: "{{ api_prefix }}" };
+    </script>
+    <script src="/static/app.js"></script>
+  </body>
+</html>
+
